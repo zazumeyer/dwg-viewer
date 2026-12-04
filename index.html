@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Site DWG Viewer</title>
+<meta name="theme-color" content="#16181d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DWG Viewer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #16181d; --panel: #23262d; --panel2: #2c3038; --text: #eef0f4; --muted: #9aa1ad; --line: #3a3f49;
+    --accent: #4f8cff; --accent-text: #fff; --danger: #ff3b6b;
+    --st: env(safe-area-inset-top); --sb: env(safe-area-inset-bottom); --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right);
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f4f6; --panel: #ffffff; --panel2: #eef0f3; --text: #111318; --muted: #5d6470; --line: #d6d9df; color-scheme: light;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .muted { color: var(--muted); } .small { font-size: 12.5px; }
+
+  #canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  /* top bar */
+  #topbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px;
+    padding: calc(6px + var(--st)) calc(8px + var(--sr)) 6px calc(8px + var(--sl));
+    background: color-mix(in srgb, var(--panel) 92%, transparent); border-bottom: 1px solid var(--line); z-index: 5; backdrop-filter: blur(8px); }
+  #title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+  .icon-btn { min-width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; display: inline-flex;
+    align-items: center; justify-content: center; gap: 6px; padding: 0 10px; cursor: pointer; }
+  .icon-btn:active { background: var(--panel2); }
+  .icon-btn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icon-btn.on { background: var(--accent); color: var(--accent-text); }
+
+  /* bottom toolbar */
+  #toolbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + var(--sb)); z-index: 5;
+    display: flex; gap: 4px; padding: 5px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line);
+    box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  #toolbar .icon-btn { flex-direction: column; gap: 1px; height: 54px; min-width: 62px; font-size: 11px; }
+  #toolbar .icon-btn svg { width: 22px; height: 22px; }
+
+  /* cards & sheets */
+  .card { position: fixed; z-index: 6; left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); bottom: calc(84px + var(--sb));
+    max-width: 440px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+  .card-head { display: flex; align-items: center; gap: 8px; }
+  .card-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); flex: 1; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 26px; font-weight: 700; margin: 4px 0 6px; font-variant-numeric: tabular-nums; word-break: break-word; }
+  .big.muted { font-size: 18px; font-weight: 500; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-variant-numeric: tabular-nums; }
+  .grid2 span { color: var(--muted); } .grid2 b { font-weight: 600; text-align: right; word-break: break-word; }
+  .row-btns { display: flex; gap: 8px; margin-top: 10px; }
+  .btn { flex: 1; height: 42px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; font-weight: 600; }
+  .btn:disabled { opacity: .45; }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+
+  .sheet { position: fixed; z-index: 7; top: calc(57px + var(--st)); right: calc(8px + var(--sr)); bottom: calc(84px + var(--sb));
+    width: min(380px, calc(100vw - 16px)); background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.4); overflow: hidden; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
+  .sheet-head h2 { margin: 0; font-size: 16px; flex: 1; }
+  .sheet-body { overflow: auto; padding: 10px 14px; -webkit-overflow-scrolling: touch; }
+  input[type=search], select { width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2);
+    color: var(--text); padding: 0 12px; font: inherit; }
+  .layer-tools { display: flex; gap: 6px; padding: 10px 14px 6px; flex-wrap: wrap; }
+  .layer-tools .btn { height: 36px; font-size: 13px; }
+  #layer-list { padding: 0 6px 10px; overflow: auto; flex: 1; }
+  .layer-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 8px; border-radius: 10px; cursor: pointer; }
+  .layer-row:active { background: var(--panel2); }
+  .layer-row.off .lname { color: var(--muted); }
+  .layer-row input { position: absolute; opacity: 0; pointer-events: none; }
+  .swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 1px solid rgba(128,128,128,.5); }
+  .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--panel2); color: var(--muted); }
+  .switch { width: 44px; height: 26px; border-radius: 13px; background: var(--line); position: relative; flex: none; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .layer-row input:checked + .switch { background: var(--accent); }
+  .layer-row input:checked + .switch::after { transform: translateX(18px); }
+  .field { margin: 6px 0 16px; } .field > label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; cursor: pointer; }
+  .toggle-row input { position: absolute; opacity: 0; } .toggle-row input:checked + .switch { background: var(--accent); }
+  .toggle-row input:checked + .switch::after { transform: translateX(18px); }
+
+  /* home */
+  #home { position: fixed; inset: 0; z-index: 9; background: var(--bg); overflow: auto; padding: calc(24px + var(--st)) 20px calc(24px + var(--sb)); }
+  .home-inner { max-width: 480px; margin: 0 auto; }
+  .home-inner h1 { font-size: 26px; margin: 8px 0 4px; }
+  .home-inner .btn.primary { height: 56px; font-size: 17px; width: 100%; margin: 20px 0 6px; }
+  #recent h3 { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 26px 0 8px; }
+  .recent-item { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
+  .recent-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 12px 4px; cursor: pointer; display: flex; flex-direction: column; }
+  .rname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #home-close { position: absolute; top: calc(10px + var(--st)); right: 12px; }
+
+  #loading { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+  .loading-box { background: var(--panel); padding: 22px 26px; border-radius: 16px; display: flex; gap: 14px; align-items: center; max-width: 80vw; }
+  .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast, #hint { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(66px + var(--st)); max-width: 90vw;
+    background: rgba(20,20,24,.92); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; text-align: center; pointer-events: none; }
+  #hint { background: rgba(20,20,24,.75); font-size: 13px; }
+  @media (min-width: 700px) { .card { left: auto; right: calc(16px + var(--sr)); margin: 0; width: 380px; } }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<header id="topbar">
+  <button class="icon-btn" id="btn-home" aria-label="Open drawing / recent">
+    <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+  </button>
+  <div id="title">No drawing</div>
+  <button class="icon-btn" id="btn-snap" aria-label="Toggle snapping" title="Snap">
+    <svg viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg>
+  </button>
+  <button class="icon-btn" id="btn-layers" aria-label="Layers">
+    <svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>
+  </button>
+  <button class="icon-btn" id="btn-settings" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<nav id="toolbar">
+  <button class="icon-btn on" id="btn-inspect"><svg viewBox="0 0 24 24"><path d="M9 3v10l-3-3-2 2 6 7h8l2-8-6-2V3z"/></svg>Inspect</button>
+  <button class="icon-btn" id="btn-measure"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg>Measure</button>
+  <button class="icon-btn" id="btn-fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Fit</button>
+</nav>
+
+<section id="info" class="card" hidden aria-live="polite">
+  <div class="card-head"><h2 id="info-title">Info</h2><button class="icon-btn" id="info-close" aria-label="Close">✕</button></div>
+  <div class="big" id="info-big"></div>
+  <div class="grid2" id="info-rows"></div>
+</section>
+
+<section id="measure-panel" class="card" hidden aria-live="polite">
+  <div class="card-head"><h2>Measure</h2></div>
+  <div id="measure-body"></div>
+  <div class="row-btns"><button class="btn" id="m-undo">Undo point</button><button class="btn" id="m-clear">Clear</button></div>
+</section>
+
+<section id="layers" class="sheet" hidden>
+  <div class="sheet-head"><h2>Layers <span class="muted small" id="layer-count"></span></h2><button class="icon-btn" data-close="layers" aria-label="Close">✕</button></div>
+  <div style="padding:10px 14px 0"><input type="search" id="layer-filter" placeholder="Filter layers…" autocomplete="off"></div>
+  <div class="layer-tools">
+    <button class="btn" id="layers-all-on">All on</button><button class="btn" id="layers-all-off">All off</button><button class="btn" id="layers-reset">As saved</button>
+  </div>
+  <div id="layer-list"></div>
+</section>
+
+<section id="settings" class="sheet" hidden>
+  <div class="sheet-head"><h2>Settings</h2><button class="icon-btn" data-close="settings" aria-label="Close">✕</button></div>
+  <div class="sheet-body">
+    <div class="field"><label for="set-drawing-units">Drawing units</label><select id="set-drawing-units"></select>
+      <div class="small muted" id="set-units-note" style="margin-top:6px"></div></div>
+    <div class="field"><label for="set-display">Show measurements in</label><select id="set-display"></select></div>
+    <div class="field"><label for="set-decimals">Decimal places</label><select id="set-decimals"></select></div>
+    <label class="toggle-row"><span>Light background <span class="muted small">(better in sunlight)</span></span><input type="checkbox" id="set-theme"><span class="switch"></span></label>
+    <p class="small muted" style="margin-top:22px">Measurements use the exact coordinates stored in the drawing. Snaps: endpoint, midpoint, centre, quadrant, intersection, nearest.
+      Long-press while measuring for a magnifier. Drawings stay on this device; nothing is uploaded.</p>
+  </div>
+</section>
+
+<div id="home">
+  <button class="icon-btn" id="home-close" aria-label="Back to drawing">✕</button>
+  <div class="home-inner">
+    <h1>Site DWG Viewer</h1>
+    <p class="muted">Open a DWG (or DXF) to check dimensions and switch layers on and off. Works offline once installed.</p>
+    <button class="btn primary" data-open>Open drawing…</button>
+    <div id="recent"></div>
+    <p class="small muted" style="margin-top:28px">Tip: add this page to your home screen (Share → Add to Home Screen on iPhone/iPad, or ⋮ → Install app on Android) to use it like an app.</p>
+  </div>
+</div>
+
+<div id="loading" hidden><div class="loading-box"><div class="spinner"></div><div id="loading-msg">Loading…</div></div></div>
+<div id="toast" hidden></div>
+<div id="hint" hidden></div>
+<input type="file" id="file" hidden>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
